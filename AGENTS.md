@@ -174,7 +174,11 @@ rules; the build enforces them.
 | Module boundaries, no cycles | `ArchitectureTest` (Spring Modulith `verify()`) | move the type or invert the dependency |
 | Java, Spring and test conventions; project rules | `ArchitectureTest` (Taikai / ArchUnit) | change the code to follow the rule |
 | Behaviour | unit and Testcontainers integration tests | inspect the failed expectation; fix the code |
-| Line coverage minimum | `jacocoTestCoverageVerification` | add tests for the untested behaviour |
+| Line coverage minimum (60%) | `jacocoTestCoverageVerification` | add tests for the untested behaviour |
+
+The coverage minimum is 60% of lines, the floor a build without API keys reaches today (66%
+measured; the key-gated tests skip themselves). The target is 80%: raise the minimum in
+`build.gradle.kts` as keyless tests are added, and never lower it.
 
 `ArchitectureTest` is ordered first (`@Order(1)`, enabled by
 `src/test/resources/junit-platform.properties`), so a structural mistake is reported before any

@@ -137,6 +137,29 @@ tasks.jacocoTestReport {
     }
 }
 
+// Coverage gate: `check` (and so `build`) fails when line coverage of the whole bundle drops below
+// the minimum. The minimum is the floor a keyless build reaches today (66% measured: the tests that
+// need ANTHROPIC_API_KEY / OPENAI_API_KEY skip themselves, and CI has no keys), not the 80% this
+// project is aiming for. Raise it as keyless tests are added; never lower it or add exclusions to
+// get a green build (see AGENTS.md).
+tasks.jacocoTestCoverageVerification {
+    dependsOn(tasks.test)
+    violationRules {
+        rule {
+            element = "BUNDLE"
+            limit {
+                counter = "LINE"
+                value = "COVEREDRATIO"
+                minimum = "0.60".toBigDecimal()
+            }
+        }
+    }
+}
+
+tasks.check {
+    dependsOn(tasks.jacocoTestCoverageVerification)
+}
+
 // SonarQube configuration
 sonar {
     properties {
