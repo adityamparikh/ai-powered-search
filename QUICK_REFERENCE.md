@@ -333,7 +333,7 @@ docker-compose logs solr | grep "QTime"
 
 - Vector search guide: `VECTOR_SEARCH_GUIDE.md`
 - Solr setup: `SOLR-SETUP.md`
-- Claude instructions: `CLAUDE.md`
+- AI assistant instructions: `AGENTS.md` (`CLAUDE.md` links to it)
 - Quick reference: `QUICK_REFERENCE.md` (this file)
 
 ## Key Constants
@@ -486,4 +486,4 @@ curl "http://localhost:8983/solr/books/select?q=*:*&facet=true&facet.field=categ
 - **Solr Admin**: http://localhost:8983/solr
 - **API Docs**: http://localhost:8080/swagger-ui.html
 - **Issues**: Report via GitHub issues
-- **Claude Instructions**: See `CLAUDE.md` for AI assistant guidance
+- **AI assistant instructions**: See `AGENTS.md` for AI assistant guidance
