@@ -100,7 +100,7 @@ public class AiConfig {
    *
    * @param chatProperties Spring AI's bound {@code spring.ai.anthropic.chat.*} properties. These
    *     options are the chat clients' defaults, so they start from every configured chat property
-   *     (model, max tokens, temperature, ...) rather than a fixed model.
+   *     (model, max tokens, ...) rather than a fixed model.
    * @param cacheStrategyStr the cache strategy to use
    * @return configured AnthropicChatOptions builder
    */

@@ -13,13 +13,13 @@ class AnthropicChatOptionsTest {
     // they must start from spring.ai.anthropic.chat.* rather than from a blank builder.
     var properties = new AnthropicChatProperties();
     properties.setModel("configured-model");
-    properties.setTemperature(0.2);
+    properties.setMaxTokens(1234);
 
     var options =
         new AiConfig().anthropicChatOptionsWithCaching(properties, "SYSTEM_AND_TOOLS").build();
 
     assertThat(options.getModel()).isEqualTo("configured-model");
-    assertThat(options.getTemperature()).isEqualTo(0.2);
+    assertThat(options.getMaxTokens()).isEqualTo(1234);
     assertThat(options.getCacheOptions()).isNotNull();
   }
 }
