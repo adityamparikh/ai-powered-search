@@ -642,7 +642,7 @@ The schema supports typed metadata fields matching `IndexRequest.java`:
 
 Comprehensive documentation is available:
 
-- **[CLAUDE.md](CLAUDE.md)**: Instructions for AI assistants working with this codebase (start here!)
+- **[AGENTS.md](AGENTS.md)**: Instructions for AI assistants working with this codebase (start here!); `CLAUDE.md` links to it
 - **[SOLR_ENHANCEMENTS.md](SOLR_ENHANCEMENTS.md)**: Native RRF, schema-agnostic design, and Solr features
 - **[TECHNICAL_DETAILS.md](TECHNICAL_DETAILS.md)**: In-depth technical implementation details
 - **[VECTOR_SEARCH_GUIDE.md](VECTOR_SEARCH_GUIDE.md)**: Complete guide to vector search, indexing, and semantic search

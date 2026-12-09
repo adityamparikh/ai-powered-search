@@ -3,6 +3,9 @@ import net.ltgt.gradle.errorprone.errorprone
 val errorProneVersion = "2.50.0"
 val nullawayVersion = "0.14.2"
 val typesafeVersion = "0.3.0"
+// Architecture rules, test scope only (ArchitectureTest). Taikai brings ArchUnit in.
+val taikaiVersion = "3.1.0"
+val springModulithVersion = "2.1.3"
 
 plugins {
     java
@@ -47,6 +50,9 @@ dependencies {
     implementation("org.springaicommunity:spring-ai-starter-typesafe:$typesafeVersion")
     implementation("org.springaicommunity:typesafe-spring-ai:$typesafeVersion")
     implementation("org.postgresql:postgresql")
+    // Spring Modulith annotations only (@NamedInterface in package-info.java), read from bytecode by
+    // ArchitectureTest. compileOnly: nothing from Spring Modulith ships or runs in the application.
+    compileOnly("org.springframework.modulith:spring-modulith-api:$springModulithVersion")
     // Apache Solr client. SolrJ 10 dropped Jetty in favour of the JDK HttpClient
     // (HttpJdkSolrClient), so no Jetty artifacts or version pinning are needed.
     implementation("org.apache.solr:solr-solrj:10.1.0")
@@ -73,6 +79,8 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-devtools")
     testImplementation("org.springframework.boot:spring-boot-starter-actuator-test")
     testImplementation("org.springframework.boot:spring-boot-starter-restclient-test")
+    testImplementation("com.enofex:taikai:$taikaiVersion")
+    testImplementation("org.springframework.modulith:spring-modulith-starter-test:$springModulithVersion")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     errorprone("com.google.errorprone:error_prone_core:$errorProneVersion")
@@ -127,6 +135,29 @@ tasks.jacocoTestReport {
         html.required.set(true)
         csv.required.set(false)
     }
+}
+
+// Coverage gate: `check` (and so `build`) fails when line coverage of the whole bundle drops below
+// the minimum. The minimum is the floor a keyless build reaches today (66% measured: the tests that
+// need ANTHROPIC_API_KEY / OPENAI_API_KEY skip themselves, and CI has no keys), not the 80% this
+// project is aiming for. Raise it as keyless tests are added; never lower it or add exclusions to
+// get a green build (see AGENTS.md).
+tasks.jacocoTestCoverageVerification {
+    dependsOn(tasks.test)
+    violationRules {
+        rule {
+            element = "BUNDLE"
+            limit {
+                counter = "LINE"
+                value = "COVEREDRATIO"
+                minimum = "0.60".toBigDecimal()
+            }
+        }
+    }
+}
+
+tasks.check {
+    dependsOn(tasks.jacocoTestCoverageVerification)
 }
 
 // SonarQube configuration
