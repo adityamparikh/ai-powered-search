@@ -140,6 +140,12 @@ PostgreSQL and Grafana LGTM need no setup in development: `./gradlew bootRun` st
 to them, and logs the Grafana URL. The project's dashboards are provisioned. That database is discarded
 when the application stops.
 
+While Dev Services run, they replace the database settings, so `POSTGRES_USER` and `POSTGRES_PASSWORD`
+have no effect. They apply again once Dev Services are off (see below).
+
+A Gradle task copies the dashboards into place. If your IDE runs the application without Gradle, run
+`./gradlew devDashboards` first, and again after a `clean` or a dashboard change.
+
 To keep chat history between runs, or to run the packaged jar, start the full compose stack with
 `docker-compose up -d` (PostgreSQL at `localhost:5432`, Grafana at `http://localhost:3000`). For
 `bootRun` against it, also set `ARCONIA_DEV_SERVICES_ENABLED=false`.
