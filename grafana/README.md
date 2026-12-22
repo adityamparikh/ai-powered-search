@@ -102,13 +102,20 @@ scrape_configs:
 
 ### 4. Dashboards (Auto-Provisioned)
 
-Dashboards are **automatically loaded** when the LGTM stack starts via `docker compose up`. No manual import needed.
+Dashboards are **automatically loaded** in both ways of running Grafana. No manual import needed.
 
-The provisioning works via volume mounts in `docker-compose.yml`:
+**`./gradlew bootRun` (Arconia Dev Service).** The `devDashboards` Gradle task copies
+`grafana/dashboards/*.json` to `META-INF/grafana/dashboards` on the development classpath, where the
+Grafana LGTM Dev Service picks them up next to its built-in dashboards. Grafana runs on a random port:
+open the URL from the startup log and log in with `arconia`/`arconia`.
+
+**`docker compose up` (the `lgtm` service).** The provisioning works via volume mounts in `docker-compose.yml`:
 - `grafana/provisioning/dashboards/dashboards.yaml` → tells Grafana where to find dashboard JSONs
 - `grafana/dashboards/*.json` → the 4 dashboard definitions mounted into the container
 
-To verify: open Grafana at http://localhost:3000 (admin/admin) and all 4 dashboards will appear under **Dashboards**.
+Open Grafana at http://localhost:3000 (admin/admin).
+
+Either way, all 4 dashboards appear under **Dashboards**.
 
 ## Metric Sources
 
@@ -168,8 +175,8 @@ public class SearchRepository {
 | 1 | Add `micrometer-registry-prometheus` dependency |
 | 2 | Enable actuator properties (see above) |
 | 3 | Configure Prometheus scraping |
-| 4 | Run `docker compose up -d` — dashboards are auto-provisioned |
-| 5 | Open http://localhost:3000 (admin/admin) |
+| 4 | Run `./gradlew bootRun` (or `docker compose up -d`) — dashboards are auto-provisioned |
+| 5 | Open the Grafana URL from the startup log (`arconia`/`arconia`), or http://localhost:3000 (admin/admin) with compose |
 | 6 | (Optional) Add custom Micrometer timers for Solr/RRF internals |
 
 ## Notes

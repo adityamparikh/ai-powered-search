@@ -32,7 +32,7 @@ extra["springAiVersion"] = "2.1.0"
 extra["arconiaVersion"] = "1.0.0"
 
 // Lays the project's Grafana dashboards out where Arconia's LGTM Dev Service looks for them.
-val devDashboards by tasks.registering(Sync::class) {
+val devDashboards = tasks.register<Sync>("devDashboards") {
     from("grafana/dashboards")
     into(layout.buildDirectory.dir("dev-dashboards/META-INF/grafana/dashboards"))
 }

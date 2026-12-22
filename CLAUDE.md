@@ -283,7 +283,9 @@ The repository includes several helper scripts for common tasks:
 `./gradlew bootRun` starts its own PostgreSQL and Grafana LGTM containers through Arconia Dev Services
 (`developmentOnly`, so not in tests or the jar) and ignores `spring.datasource.*` and the OTLP endpoints
 while they run. Only Solr has to be started by hand. Set `ARCONIA_DEV_SERVICES_ENABLED=false` to use the
-compose PostgreSQL and LGTM instead.
+compose PostgreSQL and LGTM instead. `application-dev.properties` (the `dev` profile, which Arconia activates
+only in dev mode) mounts `.dev-data/postgres` into the PostgreSQL container so chat history survives restarts;
+delete the folder to reset it. The Dev Service Grafana logs in with `arconia`/`arconia`.
 
 ```bash
 docker-compose up -d solr  # Enough for bootRun: Solr and ZooKeeper
