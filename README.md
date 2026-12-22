@@ -123,18 +123,35 @@ export ANTHROPIC_PROMPT_CACHING_STRATEGY=SYSTEM_AND_TOOLS
 The project includes a `docker-compose.yml` for easy setup:
 
 ```bash
-docker-compose up -d
+docker-compose up -d solr
 ```
 
 This will start:
 - **Solr** at `http://localhost:8983` (with ZooKeeper coordination)
 - **ZooKeeper** at `localhost:2181` (internal)
-- **PostgreSQL** at `localhost:5432`
 
 The init script automatically:
 - Uploads the custom schema to ZooKeeper
 - Creates the "books" collection with vector support
 - Configures all field types and metadata fields
+
+PostgreSQL and Grafana LGTM need no setup in development: `./gradlew bootRun` starts them as
+[Arconia Dev Services](https://docs.arconia.io/arconia/latest/dev-services/) on random ports, connects
+to them, and logs the Grafana URL (log in with `arconia`/`arconia`). The project's dashboards are
+provisioned.
+
+The database keeps its data, and so the chat history, in `.dev-data/postgres` (git-ignored, configured
+in `application-dev.properties`). Delete that folder to start from an empty database.
+
+While Dev Services run, they replace the database settings, so `POSTGRES_USER` and `POSTGRES_PASSWORD`
+have no effect. They apply again once Dev Services are off (see below).
+
+A Gradle task copies the dashboards into place. If your IDE runs the application without Gradle, run
+`./gradlew devDashboards` first, and again after a `clean` or a dashboard change.
+
+To run the packaged jar, which has no Dev Services, start the full compose stack with
+`docker-compose up -d` (PostgreSQL at `localhost:5432`, Grafana at `http://localhost:3000`). For
+`bootRun` against it, also set `ARCONIA_DEV_SERVICES_ENABLED=false`.
 
 ### 4. Build the Application
 

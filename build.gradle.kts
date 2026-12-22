@@ -28,6 +28,14 @@ repositories {
 }
 
 extra["springAiVersion"] = "2.1.0"
+// Each Arconia minor is built on one Spring Boot minor (1.0 on 4.2); move the two together.
+extra["arconiaVersion"] = "1.0.0"
+
+// Lays the project's Grafana dashboards out where Arconia's LGTM Dev Service looks for them.
+val devDashboards = tasks.register<Sync>("devDashboards") {
+    from("grafana/dashboards")
+    into(layout.buildDirectory.dir("dev-dashboards/META-INF/grafana/dashboards"))
+}
 
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
@@ -58,6 +66,13 @@ dependencies {
     implementation("commons-io:commons-io:2.22.0")
     implementation("org.apache.commons:commons-lang3:3.21.0")
 
+    // Arconia Dev Services: bootRun and IDE runs start PostgreSQL and Grafana LGTM containers and
+    // connect to them. developmentOnly keeps them out of the boot jar and away from the tests, which
+    // declare their own containers.
+    developmentOnly("io.arconia:arconia-dev-services-postgresql")
+    developmentOnly("io.arconia:arconia-dev-services-lgtm")
+    developmentOnly(files(layout.buildDirectory.dir("dev-dashboards")).builtBy(devDashboards))
+
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
@@ -82,6 +97,7 @@ dependencies {
 dependencyManagement {
     imports {
         mavenBom("org.springframework.ai:spring-ai-bom:${property("springAiVersion")}")
+        mavenBom("io.arconia:arconia-bom:${property("arconiaVersion")}")
     }
 }
 

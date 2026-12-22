@@ -39,3 +39,6 @@ out/
 
 # macOS
 .DS_Store
+
+# Arconia Dev Services data (application-dev.properties)
+/.dev-data/
