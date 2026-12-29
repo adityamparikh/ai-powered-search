@@ -6,7 +6,7 @@ import net.ltgt.gradle.errorprone.errorprone
 
 val errorProneVersion = "2.50.0"
 val nullawayVersion = "0.14.2"
-val typesafeVersion = "0.3.0"
+val typesafeVersion = "0.4.0"
 
 plugins {
     java
