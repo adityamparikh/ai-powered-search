@@ -25,6 +25,7 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.core.io.ClassPathResource;
@@ -65,7 +66,8 @@ class SearchServiceParamGuardTest {
             searchRepository,
             chatClient,
             ragChatClient,
-            vectorStoreFactory);
+            vectorStoreFactory,
+            mock(ChatMemory.class));
   }
 
   private void modelGenerates(QueryGenerationResponse response) {

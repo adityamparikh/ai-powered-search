@@ -26,7 +26,10 @@ Read these before changing code. Each one has broken something here before, or w
 - **Start Solr in tests with `SolrTestContainers.newSolrContainer()`.** Testcontainers'
   `SolrContainer` 2.0.5 cannot start Solr 10.
 - **`searchChatClient` is stateless.** Never add a memory advisor to it; only `ragChatClient`
-  keeps memory, keyed by the request's `conversationId`.
+  keeps memory, keyed by a server-issued `conversationId`.
+- **The server issues conversation IDs.** A request without one starts a new conversation; an ID the
+  server did not issue gets 404 before any model call. Never adopt a client's ID or fall back to a
+  shared conversation. See "Chat Memory" in `docs/rag-pipeline.md`.
 - **Advisors run by `getOrder()`, not list position.** `RagAdvisorOrderingIT` pins memory before
   retrieval; keep it green.
 - **Post-processors must judge the rewrite.** Wrap any new RAG post-processor with

@@ -159,7 +159,7 @@ Request body:
 ```json
 {
   "question": "What are the benefits of Spring Boot?",
-  "conversationId": "optional-session-id"
+  "conversationId": "3f2b8c1e-7a4d-4e9b-9c6a-1d2e3f4a5b6c"
 }
 ```
 
@@ -168,7 +168,7 @@ Response:
 ```json
 {
   "answer": "Generated answer based on retrieved context",
-  "conversationId": "session-id",
+  "conversationId": "3f2b8c1e-7a4d-4e9b-9c6a-1d2e3f4a5b6c",
   "sources": ["doc-1", "doc-2"]
 }
 ```
@@ -177,6 +177,10 @@ Response:
   via hybrid search (keyword + vector, RRF-fused)
 - Claude generates conversational answers based on retrieved context
 - Maintains conversation history for follow-up questions
+- **Server-issued conversation IDs**: omit `conversationId` to start a new conversation; the response
+  returns its ID (a random UUID), which follow-ups send back. An ID the server did not issue (not a
+  canonical UUID, or no history in chat memory) gets 404 with a problem-details body
+  (`ConversationNotFoundException`); see "Chat Memory" in [rag-pipeline.md](rag-pipeline.md)
 - Reduces hallucinations by grounding answers in indexed documents
 - Example: "How does dependency injection work in Spring?"
 

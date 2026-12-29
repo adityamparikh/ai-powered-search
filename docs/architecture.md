@@ -136,17 +136,23 @@ sequenceDiagram
     participant D as Decisions provider
     participant C as Claude
 
-    U->>SS: POST /ask {question, conversationId}
+    U->>SS: POST /ask {question, conversationId?}
+    alt no conversationId
+        Note over SS: new conversation: issue a random UUID
+    else conversationId sent
+        SS->>PG: any history for this ID?
+        PG-->>SS: none: 404 problem detail, no model call
+    end
     SS->>M: prompt(question, conversationId)
     M->>PG: load history
     PG-->>M: earlier turns
     M->>RA: prompt + history
     RA->>QT: transform(question, history)
-    alt follow-up in a named conversation
+    alt follow-up
         QT->>C: CompressionQueryTransformer<br/>(search.rag.query-rewrite.model, default claude-haiku-4-5)
         C-->>QT: standalone query
         Note over QT: rewrite kept in the query context (rag.standalone)<br/>on failure: WARN, question as asked
-    else first question, or the shared "default" conversation
+    else first question
         Note over QT: question searched as asked
     end
     QT-->>RA: query
@@ -184,7 +190,7 @@ sequenceDiagram
 - **Memory runs before retrieval** even though `AiConfig.ragChatClient` lists the RAG advisor
   first: advisors run by `getOrder()`, not list position. `RagAdvisorOrderingIT` pins this.
 - **Retrieval searches the rewrite, not the follow-up.** `AiConfig.queryTransformer` rewrites a
-  follow-up only when the conversation has an earlier turn and is not `"default"`. The
+  follow-up only when the conversation has an earlier turn. The
   post-processors receive the original question from `RetrievalAugmentationAdvisor`, so
   `AiConfig.judgedAgainstTheRewrite` swaps the rewrite (`rag.standalone`) back in for them.
   `QueryRewriteTest` and `RagAdvisorOrderingIT` cover this.

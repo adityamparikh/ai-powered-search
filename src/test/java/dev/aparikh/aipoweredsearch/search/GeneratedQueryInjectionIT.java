@@ -31,6 +31,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.core.io.ClassPathResource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -262,7 +263,8 @@ class GeneratedQueryInjectionIT {
         searchRepository,
         chatClient,
         mock(ChatClient.class),
-        mock(VectorStoreFactory.class));
+        mock(VectorStoreFactory.class),
+        mock(ChatMemory.class));
   }
 
   private static List<Float> unitVector() {

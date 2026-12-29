@@ -10,18 +10,18 @@ import org.jspecify.annotations.Nullable;
  *
  * @param question the natural language question to ask, at most {@code
  *     search.limits.max-question-length} characters
- * @param conversationId optional conversation ID for maintaining context across requests; null
- *     means use default
+ * @param conversationId the ID of the conversation to continue, as returned by an earlier {@code
+ *     /ask}; null or blank starts a new conversation. An ID the server did not issue is rejected.
  */
 public record AskRequest(
     @NotBlank @WithinLimit(InputLimit.QUESTION_LENGTH) String question,
     @Nullable String conversationId) {
   /**
-   * Creates an AskRequest with default conversation ID.
+   * Creates an AskRequest that starts a new conversation.
    *
    * @param question the question to ask
    */
   public AskRequest(String question) {
-    this(question, "default");
+    this(question, null);
   }
 }
