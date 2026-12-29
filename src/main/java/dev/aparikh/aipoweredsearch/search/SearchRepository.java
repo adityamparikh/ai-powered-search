@@ -4,6 +4,7 @@ import dev.aparikh.aipoweredsearch.embedding.EmbeddingService;
 import dev.aparikh.aipoweredsearch.search.model.FieldInfo;
 import dev.aparikh.aipoweredsearch.search.model.SearchRequest;
 import dev.aparikh.aipoweredsearch.search.model.SearchResponse;
+import dev.aparikh.aipoweredsearch.solr.SolrErrors;
 import dev.aparikh.aipoweredsearch.solr.SolrQueryUtils;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -247,9 +248,16 @@ public class SearchRepository {
           facetCountsMap,
           Map.of(), // No highlighting without knowing field names
           spellCheckSuggestion);
-    } catch (SolrServerException | IOException e) {
+    } catch (Exception e) {
       propagateIfInterrupted(e, "Search");
-      throw new IllegalStateException("Search failed in collection '" + collection + "'", e);
+      // Solr's message quotes the query and filters, and the servlet container logs an unhandled
+      // exception's whole cause chain at ERROR. So the exception thrown carries no cause and no
+      // message text; the full exception is at DEBUG.
+      String failure = SolrErrors.describe(e);
+      log.warn("Solr query failed in collection '{}' ({})", collection, failure);
+      log.debug("Solr query failure", e);
+      throw new IllegalStateException(
+          "Solr query failed in collection '" + collection + "' (" + failure + ")");
     }
   }
 
@@ -352,8 +360,12 @@ public class SearchRepository {
               HYBRID_HANDLER);
         }
       } else {
-        log.error("Error performing hybrid search with Solr RRF in collection: {}", collection, e);
-        log.warn("Hybrid search failed, attempting fallback");
+        // No message or stack trace above DEBUG: Solr's message quotes the query and filters.
+        log.warn(
+            "Hybrid search (Solr RRF) failed in collection '{}' ({}), attempting fallback",
+            collection,
+            SolrErrors.describe(e));
+        log.debug("Hybrid search failure", e);
       }
       return fallbackSearch(collection, query, vector, topK, filterExpression, fieldsCsv, minScore);
     }
@@ -579,7 +591,8 @@ public class SearchRepository {
       }
     } catch (Exception e) {
       propagateIfInterrupted(e, "Keyword fallback");
-      log.error("Keyword fallback failed", e);
+      log.warn("Keyword fallback failed ({})", SolrErrors.describe(e));
+      log.debug("Keyword fallback failure", e);
     }
 
     // Try vector-only as last resort. minScore applies here — these are cosine similarities.
@@ -595,10 +608,11 @@ public class SearchRepository {
       }
     } catch (Exception e) {
       propagateIfInterrupted(e, "Vector fallback");
-      log.error("Vector fallback failed", e);
+      log.warn("Vector fallback failed ({})", SolrErrors.describe(e));
+      log.debug("Vector fallback failure", e);
     }
 
-    log.warn("All search strategies returned no results for query: {}", query);
+    log.warn("All search strategies returned no results in collection '{}'", collection);
     return new SearchResponse(new ArrayList<>(), Map.of(), Map.of(), null);
   }
 

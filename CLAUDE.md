@@ -39,6 +39,9 @@ Read these before changing code. Each one has broken something here before, or w
 - **Model output is untrusted.** Every generated Solr parameter, and the `fields` request parameter,
   goes through `SolrParamGuard` before it reaches Solr, and every request sends `expandMacros=false`.
   Don't add a path around it; the rules are in `docs/hybrid-search.md` ("Filter Expression Handling").
+- **No content in the logs at INFO or above.** Questions, prompts, passages, answers, generated
+  filters and Solr's error messages (which quote them) go to DEBUG only. Log a Solr failure with
+  `SolrErrors.describe(e)`. Verbose logs are the `local` profile; see `docs/observability.md`.
 - **Formatting is enforced.** `check` runs `spotlessCheck` (google-java-format over `src/**/*.java`)
   and fails on unformatted code. Run `./gradlew spotlessApply`; never hand-format or disable it.
 - **NullAway is a compile error** on main sources (JSpecify mode). Use
@@ -160,7 +163,8 @@ Main packages (`dev.aparikh.aipoweredsearch`):
 `.env.example` lists every variable with its default. Required for `bootRun`: `ANTHROPIC_API_KEY`,
 `OPENAI_API_KEY`. Optional: `TYPESAFE_API_KEY`, `ANTHROPIC_CHAT_MODEL` (`claude-sonnet-5-5`),
 `RAG_QUERY_REWRITE_MODEL` (`claude-haiku-4-5`), `ANTHROPIC_PROMPT_CACHING_*`, `POSTGRES_USER` /
-`POSTGRES_PASSWORD` (`postgres`), `OTEL_EXPORTER_OTLP_ENDPOINT`. Tests need none of them: the `test` task strips
+`POSTGRES_PASSWORD` (`postgres`), `OTEL_EXPORTER_OTLP_ENDPOINT`,
+`TRACING_SAMPLING_PROBABILITY` (`0.1`). Tests need none of them: the `test` task strips
 `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `TYPESAFE_API_KEY` from the test JVM, tests that build a
 context supply placeholders, and CI runs with no keys at all.
 
