@@ -16,7 +16,7 @@ plugins {
     jacoco
     id("net.ltgt.errorprone") version "5.1.1"
     id("com.diffplug.spotless") version "8.0.0"
-    id("com.github.jk1.dependency-license-report") version "3.1.4"
+    id("com.github.jk1.dependency-license-report") version "3.1.6"
 }
 
 group = "dev.aparikh"
