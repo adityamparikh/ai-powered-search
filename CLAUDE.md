@@ -36,6 +36,9 @@ Read these before changing code. Each one has broken something here before, or w
   error or outage degrades to the previous behaviour with a `WARN`, never a 5xx.
 - **`TYPESAFE_API_KEY` defaults to the string `false`**, not empty
   (`spring.ai.typesafe.api-key=${TYPESAFE_API_KEY:false}`). An empty key fails startup.
+- **Model output is untrusted.** Every generated Solr parameter, and the `fields` request parameter,
+  goes through `SolrParamGuard` before it reaches Solr, and every request sends `expandMacros=false`.
+  Don't add a path around it; the rules are in `docs/hybrid-search.md` ("Filter Expression Handling").
 - **Formatting is enforced.** `check` runs `spotlessCheck` (google-java-format over `src/**/*.java`)
   and fails on unformatted code. Run `./gradlew spotlessApply`; never hand-format or disable it.
 - **NullAway is a compile error** on main sources (JSpecify mode). Use
