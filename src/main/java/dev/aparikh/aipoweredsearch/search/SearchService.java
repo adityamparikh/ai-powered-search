@@ -1,5 +1,6 @@
 package dev.aparikh.aipoweredsearch.search;
 
+import dev.aparikh.aipoweredsearch.limits.InputLimits;
 import dev.aparikh.aipoweredsearch.search.model.AskRequest;
 import dev.aparikh.aipoweredsearch.search.model.AskResponse;
 import dev.aparikh.aipoweredsearch.search.model.FieldInfo;
@@ -7,13 +8,13 @@ import dev.aparikh.aipoweredsearch.search.model.QueryGenerationResponse;
 import dev.aparikh.aipoweredsearch.search.model.SearchRequest;
 import dev.aparikh.aipoweredsearch.search.model.SearchResponse;
 import dev.aparikh.aipoweredsearch.solr.vectorstore.VectorStoreFactory;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -63,7 +64,7 @@ public class SearchService {
   private static final Pattern ISSUED_ID =
       Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
-  private final Logger log = LoggerFactory.getLogger(SearchService.class);
+  private static final Logger log = LoggerFactory.getLogger(SearchService.class);
 
   private final Resource systemResource;
   private final SearchRepository searchRepository;
@@ -130,7 +131,7 @@ public class SearchService {
 
     String userMessage = buildQueryUserMessage(freeTextQuery, collection);
     QueryGenerationResponse queryGenerationResponse =
-        generateQueryWithAI(systemResource, userMessage);
+        SolrParamGuard.screen(generateQueryWithAI(systemResource, userMessage));
 
     SearchRequest searchRequest =
         new SearchRequest(
@@ -176,7 +177,7 @@ public class SearchService {
         fieldsCsv);
 
     // Use a higher default topK to improve recall for short/natural queries
-    int topK = (k != null && k > 0) ? k : 50;
+    int topK = (k != null && k > 0) ? k : InputLimits.DEFAULT_SEMANTIC_K;
     double similarityThreshold = (minScore != null) ? minScore : 0.0;
 
     // Build Spring AI SearchRequest - leverages VectorStore's built-in search capabilities
@@ -199,7 +200,7 @@ public class SearchService {
     log.debug("Semantic search returned {} documents", documents.size());
 
     // Convert Spring AI Documents to SearchResponse format
-    return toSearchResponse(documents, fieldsCsv);
+    return toSearchResponse(documents, SolrParamGuard.fieldList(fieldsCsv));
   }
 
   /**
@@ -251,15 +252,17 @@ public class SearchService {
     QueryGenerationResponse queryGenerationResponse =
         generateQueryWithAI(systemResource, userMessage);
 
-    // Step 3: Build filter expression if present
-    String filterExpression = buildFilterExpression(queryGenerationResponse.fq());
+    // Step 3: Build filter expression from the generated filters that are safe to send
+    String filterExpression =
+        buildFilterExpression(SolrParamGuard.filterQueries(queryGenerationResponse.fq()));
+    String fields = SolrParamGuard.fieldList(fieldsCsv);
 
     // Step 4: Execute hybrid search using RRF in Solr
     // Repository will handle embedding generation internally
-    int topK = (k != null && k > 0) ? k : 100;
+    int topK = (k != null && k > 0) ? k : InputLimits.DEFAULT_HYBRID_K;
 
     return searchRepository.executeHybridRerankSearch(
-        collection, queryGenerationResponse.q(), topK, filterExpression, fieldsCsv, minScore);
+        collection, queryGenerationResponse.q(), topK, filterExpression, fields, minScore);
   }
 
   /**
@@ -476,7 +479,9 @@ public class SearchService {
     // Parse requested fields if provided
     @Nullable List<String> requestedFields = null;
     if (fieldsCsv != null && !fieldsCsv.isBlank()) {
-      requestedFields = List.of(fieldsCsv.split(","));
+      // Trim like the hybrid path does, so "content, year" also selects "year".
+      requestedFields =
+          Arrays.stream(fieldsCsv.split(",")).map(String::trim).filter(f -> !f.isEmpty()).toList();
     }
     final List<String> fieldsToInclude = requestedFields;
 
@@ -520,8 +525,8 @@ public class SearchService {
                                   || fieldsToInclude.contains(outputKey)
                                   || fieldsToInclude.contains(key)) {
                                 // Handle type conversions (e.g., Long to Integer for year)
-                                if ("year".equals(outputKey) && value instanceof Long) {
-                                  docMap.put(outputKey, ((Long) value).intValue());
+                                if ("year".equals(outputKey) && value instanceof Long year) {
+                                  docMap.put(outputKey, year.intValue());
                                 } else {
                                   docMap.put(outputKey, value);
                                 }
@@ -531,7 +536,7 @@ public class SearchService {
 
                   return docMap;
                 })
-            .collect(Collectors.toList());
+            .toList();
 
     return new SearchResponse(documentMaps, Map.of());
   }

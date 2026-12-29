@@ -1,5 +1,7 @@
 package dev.aparikh.aipoweredsearch.search;
 
+import dev.aparikh.aipoweredsearch.limits.InputLimit;
+import dev.aparikh.aipoweredsearch.limits.WithinLimit;
 import dev.aparikh.aipoweredsearch.search.model.AskRequest;
 import dev.aparikh.aipoweredsearch.search.model.AskResponse;
 import dev.aparikh.aipoweredsearch.search.model.SearchResponse;
@@ -10,6 +12,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -94,7 +97,9 @@ class SearchController {
   public SearchResponse search(
       @Parameter(description = "Collection name to search in", required = true) @PathVariable
           String collection,
-      @Parameter(description = "Search query string", required = true) @RequestParam("query")
+      @Parameter(description = "Search query string", required = true)
+          @RequestParam("query")
+          @WithinLimit(InputLimit.QUERY_LENGTH)
           String query) {
     return searchService.search(collection, query);
   }
@@ -122,10 +127,11 @@ class SearchController {
   @Operation(
       summary = "Semantic search using vector similarity",
       description =
-          "Performs semantic search on the specified collection using vector embeddings. "
-              + "The query is converted to a 1536-dimensional vector using OpenAI embeddings, "
-              + "and Solr's KNN (K-Nearest Neighbors) search finds semantically similar documents. "
-              + "Natural language filters are parsed by Claude AI and applied to refine results.")
+          """
+          Performs semantic search on the specified collection using vector embeddings. \
+          The query is converted to a 1536-dimensional vector using OpenAI embeddings, \
+          and Solr's KNN (K-Nearest Neighbors) search finds semantically similar documents. \
+          Natural language filters are parsed by Claude AI and applied to refine results.""")
   @ApiResponses(
       value = {
         @ApiResponse(
@@ -152,12 +158,14 @@ class SearchController {
               required = true,
               example = "machine learning frameworks for Java")
           @RequestParam("query")
+          @WithinLimit(InputLimit.QUERY_LENGTH)
           String query,
       @Parameter(
               description = "Number of results to return (topK)",
               required = false,
               example = "10")
           @RequestParam(name = "k", required = false)
+          @WithinLimit(InputLimit.K)
           @Nullable Integer k,
       @Parameter(
               description = "Minimum similarity score threshold [0..1]",
@@ -221,10 +229,11 @@ class SearchController {
   @Operation(
       summary = "Hybrid search using RRF (Reciprocal Rank Fusion)",
       description =
-          "Performs hybrid search combining traditional keyword search with semantic vector search using RRF. "
-              + "This approach leverages both lexical matching (edismax) and semantic similarity (KNN) "
-              + "to provide superior search results. RRF combines rankings from both methods using "
-              + "the formula: score = sum(1 / (k + rank)). Natural language filters are parsed by Claude AI.")
+          """
+          Performs hybrid search combining traditional keyword search with semantic vector search using RRF. \
+          This approach leverages both lexical matching (edismax) and semantic similarity (KNN) \
+          to provide superior search results. RRF combines rankings from both methods using \
+          the formula: score = sum(1 / (k + rank)). Natural language filters are parsed by Claude AI.""")
   @ApiResponses(
       value = {
         @ApiResponse(
@@ -251,18 +260,21 @@ class SearchController {
               required = true,
               example = "comfortable running shoes")
           @RequestParam(name = "query")
+          @WithinLimit(InputLimit.QUERY_LENGTH)
           String query,
       @Parameter(
               description = "Number of results to return from vector search (topK)",
               required = false,
               example = "100")
           @RequestParam(name = "k", required = false)
+          @WithinLimit(InputLimit.K)
           @Nullable Integer k,
       @Parameter(
               description =
-                  "Minimum cosine similarity [0..1] applied to the vector half of the "
-                      + "search before fusion. Keyword (BM25) hits are not filtered by it, and it is not "
-                      + "applied to the fused RRF score.",
+                  """
+                  Minimum cosine similarity [0..1] applied to the vector half of the \
+                  search before fusion. Keyword (BM25) hits are not filtered by it, and it is not \
+                  applied to the fused RRF score.""",
               required = false,
               example = "0.5")
           @RequestParam(name = "minScore", required = false)
@@ -302,13 +314,14 @@ class SearchController {
   @Operation(
       summary = "Ask a question with RAG (Retrieval-Augmented Generation)",
       description =
-          "Performs conversational question-answering using RAG. "
-              + "A RetrievalAugmentationAdvisor retrieves relevant documents with hybrid search "
-              + "(keyword and vector, fused with RRF), and Claude AI generates a natural language "
-              + "answer based on the retrieved context. "
-              + "Omit conversationId to start a new conversation: the response returns a "
-              + "server-issued conversationId, which follow-up questions send back to keep their "
-              + "history. A conversationId the server did not issue gets 404.")
+          """
+          Performs conversational question-answering using RAG. \
+          A RetrievalAugmentationAdvisor retrieves relevant documents with hybrid search \
+          (keyword and vector, fused with RRF), and Claude AI generates a natural language \
+          answer based on the retrieved context. \
+          Omit conversationId to start a new conversation: the response returns a \
+          server-issued conversationId, which follow-up questions send back to keep their \
+          history. A conversationId the server did not issue gets 404.""")
   @ApiResponses(
       value = {
         @ApiResponse(
@@ -332,9 +345,11 @@ class SearchController {
   public AskResponse ask(
       @Parameter(
               description =
-                  "Question, plus the conversationId returned by an earlier answer when asking a"
-                      + " follow-up",
+                  """
+                  Question, plus the conversationId returned by an earlier answer when asking a \
+                  follow-up""",
               required = true)
+          @Valid
           @RequestBody
           AskRequest askRequest) {
     return searchService.ask(askRequest);
