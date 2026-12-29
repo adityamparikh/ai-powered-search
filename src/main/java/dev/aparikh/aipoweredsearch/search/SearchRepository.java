@@ -4,6 +4,7 @@ import dev.aparikh.aipoweredsearch.embedding.EmbeddingService;
 import dev.aparikh.aipoweredsearch.search.model.FieldInfo;
 import dev.aparikh.aipoweredsearch.search.model.SearchRequest;
 import dev.aparikh.aipoweredsearch.search.model.SearchResponse;
+import dev.aparikh.aipoweredsearch.solr.SolrErrors;
 import dev.aparikh.aipoweredsearch.solr.SolrQueryUtils;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -46,6 +47,22 @@ public class SearchRepository {
   private static final String QUERY_TYPE_EDISMAX = "edismax";
 
   /**
+   * Turns off Solr's {@code ${...}} macro expansion, which would otherwise let a parameter value
+   * splice in another parameter (such as the unscreened {@code q}) before parsing. Nothing here
+   * uses macros. {@link SolrParamGuard} also rejects {@code $}; this is the second line (#64).
+   */
+  static final String EXPAND_MACROS = "expandMacros";
+
+  /**
+   * edismax user fields: every field, but no embedded {@code _query_}. This is Solr's default,
+   * pinned so that a configset default cannot re-enable embedded queries in model-generated {@code
+   * q}.
+   */
+  static final String UF = "uf";
+
+  static final String USER_FIELDS = "* -_query_";
+
+  /**
    * Multiplier applied to topK when fetching from individual searches. Over-fetching improves
    * fusion quality by giving RRF more candidates.
    */
@@ -61,7 +78,7 @@ public class SearchRepository {
   static final String COMBINER_RRF = "rrf";
   private static final int HTTP_NOT_FOUND = 404;
 
-  Logger log = LoggerFactory.getLogger(SearchRepository.class);
+  private static final Logger log = LoggerFactory.getLogger(SearchRepository.class);
   private final SolrClient solrClient;
   private final EmbeddingService embeddingService;
 
@@ -81,13 +98,18 @@ public class SearchRepository {
 
   /**
    * Converts a SolrDocument to a Map, handling multi-valued fields by extracting the first value.
+   *
+   * <p>The {@code vector} field is never returned. Solr's {@code fl} cannot exclude a field, so a
+   * request without a field list (the endpoints' default) still fetches it; it is dropped here.
    */
   private Map<String, Object> convertSolrDocumentToMap(SolrDocument doc) {
     Map<String, Object> docMap = new HashMap<>();
     for (String fieldName : doc.getFieldNames()) {
+      if (FIELD_VECTOR.equals(fieldName)) {
+        continue;
+      }
       Object value = doc.getFieldValue(fieldName);
-      if (value instanceof List) {
-        List<?> list = (List<?>) value;
+      if (value instanceof List<?> list) {
         if (!list.isEmpty()) {
           docMap.put(fieldName, list.get(0));
         }
@@ -131,9 +153,7 @@ public class SearchRepository {
       return documents;
     }
     List<Map<String, Object>> filtered =
-        documents.stream()
-            .filter(doc -> passesMinScore(doc, minScore))
-            .collect(Collectors.toList());
+        documents.stream().filter(doc -> passesMinScore(doc, minScore)).toList();
     log.debug(
         "minScore={} filtered {} documents down to {}",
         minScore,
@@ -148,14 +168,15 @@ public class SearchRepository {
       return true;
     }
     Object scoreObj = doc.get(FIELD_SCORE);
-    if (scoreObj instanceof Number) {
-      return ((Number) scoreObj).doubleValue() >= minScore;
+    if (scoreObj instanceof Number score) {
+      return score.doubleValue() >= minScore;
     }
     return true;
   }
 
   public SearchResponse search(String collection, SearchRequest searchRequest) {
     SolrQuery query = new SolrQuery(searchRequest.query());
+    query.set(EXPAND_MACROS, false);
 
     // Use edismax for text queries (better than standard query parser)
     // Only apply for non-wildcard queries
@@ -163,6 +184,7 @@ public class SearchRepository {
       query.set("defType", QUERY_TYPE_EDISMAX);
       // Use catch-all field that Solr populates from all text fields
       query.set("qf", FIELD_TEXT_CATCHALL);
+      query.set(UF, USER_FIELDS);
     }
 
     if (searchRequest.filterQueries() != null) {
@@ -207,7 +229,7 @@ public class SearchRepository {
                               f.getValues().stream()
                                   .map(
                                       c -> new SearchResponse.FacetCount(c.getName(), c.getCount()))
-                                  .collect(Collectors.toList())))
+                                  .toList()))
               : new java.util.HashMap<>();
 
       // Handle spell check suggestions
@@ -222,14 +244,20 @@ public class SearchRepository {
       }
 
       return new SearchResponse(
-          response.getResults().stream()
-              .map(this::convertSolrDocumentToMap)
-              .collect(Collectors.toList()),
+          response.getResults().stream().map(this::convertSolrDocumentToMap).toList(),
           facetCountsMap,
           Map.of(), // No highlighting without knowing field names
           spellCheckSuggestion);
     } catch (Exception e) {
-      throw new RuntimeException(e);
+      propagateIfInterrupted(e, "Search");
+      // Solr's message quotes the query and filters, and the servlet container logs an unhandled
+      // exception's whole cause chain at ERROR. So the exception thrown carries no cause and no
+      // message text; the full exception is at DEBUG.
+      String failure = SolrErrors.describe(e);
+      log.warn("Solr query failed in collection '{}' ({})", collection, failure);
+      log.debug("Solr query failure", e);
+      throw new IllegalStateException(
+          "Solr query failed in collection '" + collection + "' (" + failure + ")");
     }
   }
 
@@ -247,6 +275,7 @@ public class SearchRepository {
         usedFields.addAll(doc.getFieldNames());
       }
     } catch (Exception e) {
+      propagateIfInterrupted(e, "Field analysis");
       log.error("Error analyzing fields", e);
     }
     return usedFields;
@@ -305,25 +334,23 @@ public class SearchRepository {
       List<Map<String, Object>> results =
           request.process(solrClient, collection).getResults().stream()
               .map(this::convertSolrDocumentToMap)
-              .collect(Collectors.toList());
+              .toList();
 
       log.debug("Hybrid search (Solr RRF) returned {} documents", results.size());
       return new SearchResponse(results, Map.of(), Map.of(), null);
 
     } catch (Exception e) {
-      if (isInterruption(e)) {
-        // The caller is being cancelled: running fallback queries on this thread would ignore
-        // that and swallow the interrupt. Restore the flag and propagate instead.
-        Thread.currentThread().interrupt();
-        throw new IllegalStateException("Hybrid search was interrupted", e);
-      }
+      // The caller is being cancelled: running fallback queries on this thread would ignore
+      // that and swallow the interrupt.
+      propagateIfInterrupted(e, "Hybrid search");
       if (e instanceof SolrException solrException && solrException.code() == HTTP_NOT_FOUND) {
         // A configuration problem, not an outage: no stack trace, said once per collection.
         if (firstMissingHandlerReport(collection)) {
           log.warn(
-              "Collection '{}' has no {} handler (solr.CombinedQuerySearchHandler, Solr 10.1+); "
-                  + "hybrid search is degrading to keyword/vector fallback. Add the handler to the "
-                  + "collection's configset (see solr-config/conf/solrconfig.xml).",
+              """
+              Collection '{}' has no {} handler (solr.CombinedQuerySearchHandler, Solr 10.1+); \
+              hybrid search is degrading to keyword/vector fallback. Add the handler to the \
+              collection's configset (see solr-config/conf/solrconfig.xml).""",
               collection,
               HYBRID_HANDLER);
         } else {
@@ -333,8 +360,12 @@ public class SearchRepository {
               HYBRID_HANDLER);
         }
       } else {
-        log.error("Error performing hybrid search with Solr RRF in collection: {}", collection, e);
-        log.warn("Hybrid search failed, attempting fallback");
+        // No message or stack trace above DEBUG: Solr's message quotes the query and filters.
+        log.warn(
+            "Hybrid search (Solr RRF) failed in collection '{}' ({}), attempting fallback",
+            collection,
+            SolrErrors.describe(e));
+        log.debug("Hybrid search failure", e);
       }
       return fallbackSearch(collection, query, vector, topK, filterExpression, fieldsCsv, minScore);
     }
@@ -351,6 +382,17 @@ public class SearchRepository {
     // Past the cap, keep warning rather than remembering more names.
     return collectionsWithoutHybridHandler.size() >= MAX_TRACKED_COLLECTIONS
         || collectionsWithoutHybridHandler.add(collection);
+  }
+
+  /**
+   * Restores the thread's interrupt flag and throws when {@code e} was caused by an interruption,
+   * so a catch-and-degrade block does not swallow a cancellation.
+   */
+  static void propagateIfInterrupted(Exception e, String operation) {
+    if (isInterruption(e)) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(operation + " was interrupted", e);
+    }
   }
 
   private static boolean isInterruption(Throwable e) {
@@ -400,10 +442,7 @@ public class SearchRepository {
 
     Map<String, Object> keywordLeg =
         Map.of(
-            QUERY_TYPE_EDISMAX,
-            Map.of(
-                "query", query,
-                "qf", FIELD_TEXT_CATCHALL));
+            QUERY_TYPE_EDISMAX, Map.of("query", query, "qf", FIELD_TEXT_CATCHALL, UF, USER_FIELDS));
 
     Map<String, Object> vectorLeg =
         minScore == null
@@ -433,6 +472,8 @@ public class SearchRepository {
             .withParam(COMBINER, true)
             .withParam(COMBINER_QUERY, List.of(KEYWORD_LEG, VECTOR_LEG))
             .withParam(COMBINER_ALGORITHM, COMBINER_RRF)
+            // Also applies to the JSON body, which Solr macro-expands before parsing it.
+            .withParam(EXPAND_MACROS, false)
             // Per-leg candidate depth is max(start + rows, shards.rows)
             .withParam(ShardParams.SHARDS_ROWS, fetchSize);
     request.setPath(HYBRID_HANDLER);
@@ -468,6 +509,8 @@ public class SearchRepository {
     params.set("q", query);
     params.set("defType", QUERY_TYPE_EDISMAX);
     params.set("qf", FIELD_TEXT_CATCHALL);
+    params.set(UF, USER_FIELDS);
+    params.set(EXPAND_MACROS, false);
     params.set("rows", rows);
 
     setupFilterQuery(params, filterExpression);
@@ -475,9 +518,7 @@ public class SearchRepository {
 
     QueryResponse response = solrClient.query(collection, params, SolrRequest.METHOD.POST);
 
-    return response.getResults().stream()
-        .map(this::convertSolrDocumentToMap)
-        .collect(Collectors.toList());
+    return response.getResults().stream().map(this::convertSolrDocumentToMap).toList();
   }
 
   /**
@@ -515,6 +556,7 @@ public class SearchRepository {
 
     ModifiableSolrParams params = new ModifiableSolrParams();
     params.set("q", SolrQueryUtils.buildKnnQuery(FIELD_VECTOR, rows, vectorString));
+    params.set(EXPAND_MACROS, false);
     params.set("rows", rows);
 
     setupFilterQuery(params, filterExpression);
@@ -522,9 +564,7 @@ public class SearchRepository {
 
     QueryResponse response = solrClient.query(collection, params, SolrRequest.METHOD.POST);
 
-    return response.getResults().stream()
-        .map(this::convertSolrDocumentToMap)
-        .collect(Collectors.toList());
+    return response.getResults().stream().map(this::convertSolrDocumentToMap).toList();
   }
 
   /**
@@ -550,7 +590,9 @@ public class SearchRepository {
         return new SearchResponse(keywordResults, Map.of(), Map.of(), null);
       }
     } catch (Exception e) {
-      log.error("Keyword fallback failed", e);
+      propagateIfInterrupted(e, "Keyword fallback");
+      log.warn("Keyword fallback failed ({})", SolrErrors.describe(e));
+      log.debug("Keyword fallback failure", e);
     }
 
     // Try vector-only as last resort. minScore applies here — these are cosine similarities.
@@ -565,10 +607,12 @@ public class SearchRepository {
         return new SearchResponse(vectorResults, Map.of(), Map.of(), null);
       }
     } catch (Exception e) {
-      log.error("Vector fallback failed", e);
+      propagateIfInterrupted(e, "Vector fallback");
+      log.warn("Vector fallback failed ({})", SolrErrors.describe(e));
+      log.debug("Vector fallback failure", e);
     }
 
-    log.warn("All search strategies returned no results for query: {}", query);
+    log.warn("All search strategies returned no results in collection '{}'", collection);
     return new SearchResponse(new ArrayList<>(), Map.of(), Map.of(), null);
   }
 
@@ -645,6 +689,7 @@ public class SearchRepository {
           collection);
 
     } catch (Exception e) {
+      propagateIfInterrupted(e, "Schema lookup");
       log.error("Error fetching field schema from Solr", e);
       // Fallback: return fields without type information
       Set<String> usedFields = getActuallyUsedFields(collection);
