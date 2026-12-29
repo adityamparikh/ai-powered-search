@@ -63,7 +63,7 @@ dependencies {
 
     // Additional Solr dependencies
     implementation("commons-io:commons-io:2.22.0")
-    implementation("org.apache.commons:commons-lang3:3.21.0")
+    implementation("org.apache.commons:commons-lang3:3.22.0")
 
     // Spring Modulith: only the annotations (@ApplicationModule, @NamedInterface) used in
     // package-info.java. No runtime behaviour; module boundaries are verified in ModularityTests.
