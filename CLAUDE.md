@@ -44,6 +44,10 @@ Read these before changing code. Each one has broken something here before, or w
   key check. `BilledTestsAreOptInTest` fails the build otherwise.
 - **The configuration class is `AiConfig`** (not `SpringAiConfig`). Path versioning: controllers map
   `/api/{version}/...` with `version = "v1"`; `ApiVersioningTest` pins it.
+- **Module boundaries are a test.** Each package below is a Spring Modulith module; other modules may
+  use only its base-package public types, not its sub-packages. When `ModularityTests` fails, fix the
+  design, not the test, and call out any widening (`@NamedInterface`, `allowedDependencies`) in the PR
+  as an architecture change. See "Module Boundaries" in `docs/architecture.md`.
 - **Docs move with the code.** Update CLAUDE.md, README and `docs/` (diagrams in
   `docs/architecture.md`) in the same PR when commands, configuration or a request path change.
 
@@ -185,7 +189,7 @@ fix them without changing behaviour; needs `SONAR_HOST_URL` and `SONAR_TOKEN`).
 
 | File | Read it when |
 |---|---|
-| `docs/architecture.md` | You need the request flow of any endpoint (Mermaid component and sequence diagrams) |
+| `docs/architecture.md` | You need the request flow of any endpoint (Mermaid component and sequence diagrams), or the module boundaries |
 | `docs/api.md` | You touch an endpoint, its payloads or API versioning |
 | `docs/hybrid-search.md` | You touch `SearchRepository`, the vector store, the Solr schema or filter handling |
 | `docs/rag-pipeline.md` | You touch `/ask`: retrieval, query rewrite, decisions, reranking, chat memory, their properties |
