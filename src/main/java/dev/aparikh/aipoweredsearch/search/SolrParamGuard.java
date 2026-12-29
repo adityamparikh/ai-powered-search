@@ -134,7 +134,8 @@ final class SolrParamGuard {
       return null;
     }
     if (!PLAIN_SORT.matcher(sort).matches()) {
-      log.warn("Dropping sort '{}': only '<field> asc|desc' sorts are allowed", forLog(sort));
+      log.warn("Dropping sort: only '<field> asc|desc' sorts are allowed");
+      logDropped("sort", sort);
       return null;
     }
     return sort;
@@ -162,7 +163,8 @@ final class SolrParamGuard {
       if (PLAIN_FIELD.matcher(field).matches() && !"*".equals(field)) {
         kept.add(field);
       } else {
-        log.warn("Dropping facet.field '{}': not a plain field name", forLog(field));
+        log.warn("Dropping a facet.field: not a plain field name");
+        logDropped("facet.field", field);
       }
     }
     return kept.isEmpty() ? null : List.copyOf(kept);
@@ -189,9 +191,11 @@ final class SolrParamGuard {
         continue;
       }
       if (!PLAIN_FIELD.matcher(field).matches()) {
-        log.warn("Dropping field '{}' from the field list: not a plain field name", forLog(field));
+        log.warn("Dropping a field from the field list: not a plain field name");
+        logDropped("fl", field);
       } else if ("*".equals(field) || matchesVectorField(field)) {
-        log.warn("Dropping field '{}' from the field list", forLog(field));
+        log.warn("Dropping a field from the field list: it would return the vector field");
+        logDropped("fl", field);
       } else if (!kept.contains(field)) {
         kept.add(field);
       }
@@ -215,10 +219,8 @@ final class SolrParamGuard {
       return false;
     }
     if (!isSafeClause(clause)) {
-      log.warn(
-          "Dropping {} clause '{}': local params, _query_/_val_ and $ are not allowed",
-          param,
-          forLog(clause));
+      log.warn("Dropping {} clause: local params, _query_/_val_ and $ are not allowed", param);
+      logDropped(param, clause);
       return false;
     }
     return true;
@@ -263,6 +265,14 @@ final class SolrParamGuard {
   }
 
   /** Shortens untrusted text and strips line breaks before it is logged. */
+  /**
+   * Logs a dropped value at DEBUG only. It is generated from the user's question, so at INFO and
+   * above it would put customer content in the logs.
+   */
+  private static void logDropped(String param, String value) {
+    log.debug("Dropped {} value: {}", param, forLog(value));
+  }
+
   private static String forLog(String value) {
     String singleLine = value.replaceAll("[\\r\\n]", " ");
     return singleLine.length() <= MAX_LOGGED_LENGTH

@@ -2,6 +2,7 @@ package dev.aparikh.aipoweredsearch.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -207,5 +208,35 @@ class SolrParamGuardTest {
     assertThat(screened.fl()).isNull();
     assertThat(screened.facetFields()).containsExactly("category");
     assertThat(screened.facetQuery()).isNull();
+  }
+
+  /** Generated values echo the user's question, so they must not reach the logs above DEBUG. */
+  @Test
+  void logsDroppedValuesAtDebugOnly() {
+    Logger logger = (Logger) LoggerFactory.getLogger(SolrParamGuard.class);
+    Level previousLevel = logger.getLevel();
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    logger.setLevel(Level.DEBUG);
+    logger.addAppender(appender);
+    try {
+      SolrParamGuard.filterQueries(List.of("{!term f=author}MARKER"));
+      SolrParamGuard.facetQuery("$MARKER");
+      SolrParamGuard.sort("query(MARKER) desc");
+      SolrParamGuard.facetFields(List.of("{!ex=MARKER}category"));
+      SolrParamGuard.fieldList("leak:MARKER");
+    } finally {
+      logger.detachAppender(appender);
+      logger.setLevel(previousLevel);
+    }
+
+    assertThat(appender.list)
+        .filteredOn(event -> event.getLevel().isGreaterOrEqual(Level.INFO))
+        .hasSize(5)
+        .noneMatch(event -> event.getFormattedMessage().contains("MARKER"));
+    assertThat(appender.list)
+        .filteredOn(event -> event.getLevel() == Level.DEBUG)
+        .hasSize(5)
+        .allMatch(event -> event.getFormattedMessage().contains("MARKER"));
   }
 }
