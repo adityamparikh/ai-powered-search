@@ -61,7 +61,7 @@ dependencies {
     implementation("org.apache.solr:solr-solrj:10.1.0")
 
     // Swagger UI / OpenAPI documentation
-    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.1")
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.1")
 
     // Additional Solr dependencies
     implementation("commons-io:commons-io:2.22.0")
