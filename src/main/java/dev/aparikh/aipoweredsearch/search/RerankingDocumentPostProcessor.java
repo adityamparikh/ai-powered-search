@@ -84,6 +84,8 @@ public class RerankingDocumentPostProcessor implements DocumentPostProcessor {
       log.debug("Reranked {} candidates down to {}", documents.size(), reranked.size());
       return reranked;
     } catch (Exception e) {
+      // Degrading is fine for a failed model call, not for a cancelled request.
+      SearchRepository.propagateIfInterrupted(e, "Reranking");
       // The type only: a failure to parse the ranking quotes the model's output, which can echo
       // passage text. The message is at DEBUG.
       log.warn("Reranking failed ({}), keeping retrieval order", e.getClass().getSimpleName());
