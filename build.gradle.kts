@@ -1,3 +1,7 @@
+import com.github.jk1.license.filter.LicenseBundleNormalizer
+import com.github.jk1.license.render.InventoryHtmlReportRenderer
+import com.github.jk1.license.render.JsonReportRenderer
+import com.github.jk1.license.render.ReportRenderer
 import net.ltgt.gradle.errorprone.errorprone
 
 val errorProneVersion = "2.50.0"
@@ -12,6 +16,7 @@ plugins {
     jacoco
     id("net.ltgt.errorprone") version "5.1.1"
     id("com.diffplug.spotless") version "8.0.0"
+    id("com.github.jk1.dependency-license-report") version "3.1.4"
 }
 
 group = "dev.aparikh"
@@ -28,6 +33,8 @@ repositories {
 }
 
 extra["springAiVersion"] = "2.0.2"
+// Spring Modulith 2.1.x is the line built against Spring Boot 4.1.
+extra["springModulithVersion"] = "2.1.3"
 
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
@@ -58,7 +65,12 @@ dependencies {
     implementation("commons-io:commons-io:2.22.0")
     implementation("org.apache.commons:commons-lang3:3.21.0")
 
+    // Spring Modulith: only the annotations (@ApplicationModule, @NamedInterface) used in
+    // package-info.java. No runtime behaviour; module boundaries are verified in ModularityTests.
+    implementation("org.springframework.modulith:spring-modulith-api")
+
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("org.springframework.modulith:spring-modulith-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.springframework.ai:spring-ai-spring-boot-testcontainers")
@@ -82,6 +94,7 @@ dependencies {
 dependencyManagement {
     imports {
         mavenBom("org.springframework.ai:spring-ai-bom:${property("springAiVersion")}")
+        mavenBom("org.springframework.modulith:spring-modulith-bom:${property("springModulithVersion")}")
     }
 }
 
@@ -92,21 +105,64 @@ tasks.withType<Test> {
     systemProperties(providers.systemPropertiesPrefixedBy("rag.").get())
 }
 
-// RagEvaluationIT (tag "rag-eval") makes real, billed model calls across ~50 cases, so `test`,
-// and with it `./gradlew build`, never runs it. `./gradlew ragEval` runs it and nothing else.
+// Billed test runs are opt-in. Two tags mark tests that call paid model APIs whenever their key is
+// exported: "rag-eval" (RagEvaluationIT, ~50 cases of real calls) and "live" (@LiveModelTest, the
+// key-gated ITs). `test`, and with it `./gradlew build` and `verify`, never runs either, even with
+// real keys in the shell. `liveTest` and `ragEval` run them, and only with -PallowBilledCalls=true
+// (or ORG_GRADLE_PROJECT_allowBilledCalls=true); without it they fail before any test starts.
+// BilledTestsAreOptInTest fails the build if a key-gated test class has neither tag.
 tasks.test {
-    useJUnitPlatform { excludeTags("rag-eval") }
+    useJUnitPlatform { excludeTags("rag-eval", "live") }
+    // Belt and braces: the keyless suite never sees real model API keys, even when they are
+    // exported in the shell. A test that reads a key some other way (a method-level gate,
+    // assumeTrue(System.getenv(...)), getenv().getOrDefault(...)) then cannot make a billed call.
+    environment.keys.removeAll(setOf("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "TYPESAFE_API_KEY"))
+    // GrafanaLgtmIntegrationTest provisions these files into a container: re-run it when they change.
+    inputs.dir("grafana/provisioning").withPropertyName("grafanaProvisioning").withPathSensitivity(PathSensitivity.RELATIVE)
     finalizedBy(tasks.jacocoTestReport)
 }
 
+fun Test.requireBilledCallOptIn() {
+    val allowed = providers.gradleProperty("allowBilledCalls").map { it.toBoolean() }.orElse(false)
+    val taskName = name
+    doFirst {
+        if (!allowed.get()) {
+            throw GradleException(
+                "'$taskName' makes real, billed calls to the Anthropic/OpenAI/TypeSafe APIs. " +
+                    "Ask the maintainer first, then re-run with -PallowBilledCalls=true.",
+            )
+        }
+    }
+    // Model output is not deterministic and runs are repeated on purpose; never skip as up to date.
+    outputs.upToDateWhen { false }
+}
+
 tasks.register<Test>("ragEval") {
-    description = "Runs the billed RAG evaluation harness (tests tagged rag-eval)."
+    description = "Runs the billed RAG evaluation harness (tests tagged rag-eval). Needs -PallowBilledCalls=true."
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform { includeTags("rag-eval") }
-    // Model output is not deterministic and runs are repeated on purpose; never skip as up to date.
-    outputs.upToDateWhen { false }
+    requireBilledCallOptIn()
+}
+
+tasks.register<Test>("liveTest") {
+    description = "Runs the tests that call paid model APIs (tag live). Needs -PallowBilledCalls=true."
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("live") }
+    requireBilledCallOptIn()
+}
+
+// The one command to run before pushing: everything `build` checks (google-java-format via
+// spotlessCheck, javac with Error Prone + NullAway, tests, JaCoCo, the jar) plus checkLicense.
+// checkLicense stays out of `check` because the licence plugin is not configuration-cache
+// compatible (see licenseReport below), so `verify` runs without the configuration cache.
+tasks.register("verify") {
+    description = "Runs build and checkLicense: every check this project has. Run before pushing."
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    dependsOn(tasks.build, "checkLicense")
 }
 
 tasks.withType<JavaCompile>().configureEach {
@@ -154,3 +210,32 @@ spotless {
         googleJavaFormat()
     }
 }
+
+// Licence inventory of everything the app ships with (runtimeClasspath).
+// `./gradlew generateLicenseReport` writes build/reports/dependency-license/index.html and
+// licenses.json; `./gradlew checkLicense` fails if a dependency has no licence allowed by
+// config/allowed-licenses.json. LicenseBundleNormalizer maps the many spellings of each licence
+// ("Apache 2", "The Apache Software License, Version 2.0", ...) to one name.
+//
+// licenses.json lists every licence of a module (false = not only the first). One licence per
+// module is misleading: dual-licensed jars (Jakarta APIs, logback) would show only their GPL/LGPL
+// option, and Solr jars show a licence from their NOTICE file instead of Apache 2.0.
+//
+// checkLicense is deliberately not wired into `check`: the plugin's tasks are not
+// configuration-cache compatible, so every `./gradlew build` would discard the cache entry.
+licenseReport {
+    configurations = arrayOf("runtimeClasspath")
+    filters = arrayOf(LicenseBundleNormalizer())
+    renderers =
+        arrayOf<ReportRenderer>(
+            InventoryHtmlReportRenderer("index.html"),
+            JsonReportRenderer("licenses.json", false),
+        )
+    allowedLicensesFile = file("config/allowed-licenses.json")
+}
+
+// Never restore these from the build cache. checkLicensePreparation swaps in its own renderers,
+// so the cache key does not capture how the report was produced, and a stale cached pass could
+// hide a violation. They take about a second to run.
+tasks.matching { it.name in setOf("generateLicenseReport", "checkLicensePreparation", "checkLicense") }
+    .configureEach { outputs.cacheIf { false } }
