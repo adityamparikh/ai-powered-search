@@ -217,7 +217,7 @@ does not, so on `_default` collections the keyword leg finds nothing.
 
 ## Module Boundaries (Spring Modulith)
 
-Each direct sub-package of `dev.aparikh.aipoweredsearch` (`search`, `indexing`, `solr`, `embedding`, `config`) is a
+Each direct sub-package of `dev.aparikh.aipoweredsearch` (`search`, `indexing`, `solr`, `embedding`, `config`, `limits`) is a
 [Spring Modulith](https://docs.spring.io/spring-modulith/reference/) application module.
 `ModularityTests` checks the boundaries on every `./gradlew build`, without starting a Spring context.
 

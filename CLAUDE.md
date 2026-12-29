@@ -42,6 +42,9 @@ Read these before changing code. Each one has broken something here before, or w
 - **No content in the logs at INFO or above.** Questions, prompts, passages, answers, generated
   filters and Solr's error messages (which quote them) go to DEBUG only. Log a Solr failure with
   `SolrErrors.describe(e)`. Verbose logs are the `local` profile; see `docs/observability.md`.
+- **Request input is bounded** by `search.limits.*` (`@WithinLimit`, 400 with problem details). Give a
+  new request field a limit. Never put `@Validated` on a controller: that turns the 400 into a 500.
+  See "Input Limits" in `docs/api.md`.
 - **Formatting is enforced.** `check` runs `spotlessCheck` (google-java-format over `src/**/*.java`)
   and fails on unformatted code. Run `./gradlew spotlessApply`; never hand-format or disable it.
 - **NullAway is a compile error** on main sources (JSpecify mode). Use
@@ -139,6 +142,7 @@ Main packages (`dev.aparikh.aipoweredsearch`):
 - `indexing/`: `IndexController` (`/api/v1/index/...`), `IndexService`, `model/`.
 - `solr/`: `SolrQueryUtils`; `solr/vectorstore/`: `SolrVectorStore` (Spring AI `VectorStore`),
   `SolrVectorStoreOptions`, `VectorStoreFactory`, `VectorStoreConfig`.
+- `limits/`: `InputLimits` (`search.limits.*`), `@WithinLimit`, `InputLimitProblemHandler`.
 - `embedding/`: `EmbeddingService`, `VectorFormatUtils`.
 - `config/`: `AiConfig` (chat clients, RAG advisor chain, query rewrite, embedding model),
   `TypeSafeDecisionsConfig`, `PromptCacheMetricsAdvisor`, `SolrConfig`,
@@ -197,7 +201,7 @@ fix them without changing behaviour; needs `SONAR_HOST_URL` and `SONAR_TOKEN`).
 | File | Read it when |
 |---|---|
 | `docs/architecture.md` | You need the request flow of any endpoint (Mermaid component and sequence diagrams), or the module boundaries |
-| `docs/api.md` | You touch an endpoint, its payloads or API versioning |
+| `docs/api.md` | You touch an endpoint, its payloads, input limits or API versioning |
 | `docs/hybrid-search.md` | You touch `SearchRepository`, the vector store, the Solr schema or filter handling |
 | `docs/rag-pipeline.md` | You touch `/ask`: retrieval, query rewrite, decisions, reranking, chat memory, their properties |
 | `docs/prompt-caching.md` | You touch Anthropic chat options or `PromptCacheMetricsAdvisor` |
